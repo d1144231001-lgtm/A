@@ -464,3 +464,539 @@ padding: 14px 14px 24px;
 display: none;
 }
 }
+校園安全小隊｜通學路況特刊
+AI 邊緣視覺巡檢版
+本機運算・隱私零上傳
+
+校園安全小隊｜道路斑馬線偵測快報
+
+各位同學與老師大家好！我是校園安全小隊的 AI 巡檢員，專門幫大家檢查通學路口的斑馬線清不清楚、視線安不安全，照片完全在你的裝置裡分析喔！
+立刻前往實作測試區 ↓
+🔍 實作測試區
+🤖 核心 AI 能力
+📏 評估標準與風險表
+🚧 尚未支援說明
+🛠️ 教學與技術特色
+📸 實作測試區：上傳街景照開始體檢
+綠框（#00FF00）：偵測到的斑馬線（crosswalk）
+標籤百分比：AI 對該區域是斑馬線的信心程度
+📷 拍攝小叮嚀：請盡量使用行車記錄器視角（鏡頭朝前水平拍攝）的街景照片，這樣「視線盲區」與「空間壓迫」兩項指標才會最準確喔！
+請選擇一張包含路口的街景照片（JPG / PNG / WebP）：
+正在喚醒校園安全小隊 AI 模型（./best.onnx）載入中，請稍候...
+靜態道路硬體危險度評估報告
+
+
+辨識目標
+
+
+
+風險等級
+
+
+
+評估指標	實際測量數值	風險得分
+
+📋 校園安全小隊巡檢建議
+
+註：視線盲區與空間壓迫限駕駛視角（行車記錄器、鏡頭朝前水平拍攝）；門檻為教學示範用，僅供初步參考，不能取代現場勘查。
+
+🤖 核心 AI 辨識能力一覽
+
+顏色圖例：綠框（#00FF00）標示斑馬線 crosswalk，標籤旁百分比代表模型信心程度
+
+
+
+1. 斑馬線空間偵測
+透過 Ultralytics YOLO26n 輕量視覺模型，在街景畫面中精準框出斑馬線（crosswalk）的位置與範圍，並以非極大值抑制（NMS）過濾重疊框。
+2. 標線物理狀態分析
+從原始高清圖裁切出信心最高的斑馬線區塊，轉換為灰階影像後計算對比度與平均亮度，檢查白漆是否褪色磨損或處於昏暗、強光過曝環境。
+3. 駕駛視角空間評估
+結合行車記錄器前向視角幾何比例，測量斑馬線在畫面中的垂直位置與高度佔比，判斷是否過於貼近車頭盲區或造成視覺壓迫。
+4. 風險分級與體檢報告
+加總五大指標得分（0～7 分），自動劃分為低、中、高風險等級，並針對扣分項目條列具體的改善與通行安全建議。
+📏 五大指標評估標準（門檻為暫定值）
+當畫面中有多條斑馬線時，系統會以信心最高的一條進行像素與空間分析（以下門檻均為教學示範之暫定值）：
+
+指標名稱	計算方式	0 分（正常）	1 分（注意）	2 分（危險）
+1. 標線清晰度（0~2 分）
+	框內灰階第 90 百分位 − 第 10 百分位（256 格直方圖）	≥ 80	50 ~ 80	< 50
+2. 框內能見度（0~2 分）
+	框內像素平均灰階（0.299R + 0.587G + 0.114B）	70 ~ 200	40 ~ 70 或 200 ~ 230	< 40 或 > 230
+3. 完整度（0~1 分）
+	框的左、右、上、下任一側距圖邊 < 對應邊長 2%	四邊皆未貼邊	任一側貼近邊緣（記錄側邊）	—
+4. 視線盲區（0~1 分，限駕駛視角）
+	底邊距離比例 = (圖高 − (y + h)) / 圖高	≥ 0.18	< 0.18	—
+5. 空間壓迫（0~1 分，限駕駛視角）
+	高度佔比 = h / 圖高	≤ 0.25	> 0.25	—
+
+🏆 總分風險分級方式（滿分 7 分）
+🚦 交通風險與辨識場景對照表
+
+風險類別	辨識場景	偵測方式與結果
+標線褪色或磨損
+	白漆剝落、柏油與標線顏色接近	計算 P90−P10 灰階對比，低於 80 依程度計 1~2 分
+光線過暗或過曝
+	夜間照明不足、樹蔭遮蔽或強烈逆光反光	計算框內平均灰階，偏離 70~200 區間計 1~2 分
+斑馬線被切掉或遮住
+	拍攝角度過偏、標線超出畫面邊緣	檢查框四邊是否小於圖寬/高 2%，貼邊計 1 分
+視線盲區
+	斑馬線過於靠近畫面最下方（車頭前緣盲區）	計算底邊距離比例 < 0.18 計 1 分（限駕駛視角）
+空間壓迫
+	距離路口過近或鏡頭俯角過大導致標線佔比過高	計算框高度佔圖高比例 > 0.25 計 1 分（限駕駛視角）
+綜合分級
+	整合上述五項靜態硬體與幾何風險	依總分 0~7 分判定低（綠）、中（橘）、高（紅）風險
+未偵測到斑馬線
+	無斑馬線路口、標線完全磨滅或嚴重遮擋	顯示無法評估（灰），建議確認現場標線或重拍清晰照片
+
+🚧 目前尚未支援的功能範圍
+
+⚠️ 誠實告知：本系統專注於「斑馬線靜態硬體檢測」
+為了讓大家清楚了解 AI 模型的實際能力邊界，目前我們的 best.onnx 模型僅訓練了斑馬線（crosswalk）單一類別，以下項目目前無法偵測：
+• 紅綠燈號誌與燈號顏色（無法判斷紅燈、綠燈或行人倒數秒數）
+• 行人與各類車輛偵測（無法辨識路人、汽車、機車或自行車位置）
+• 動態交通違規行為（如：車輛未禮讓行人、闖紅燈、違規停車、機車騎士未戴安全帽等）
+若未來希望加入上述功能，需要另外收集包含這些目標的街景照片，在標註工具中新增對應的訓練類別並重新訓練模型才能做到喔！
+🛠️ 系統開發教學與架構流程
+想知道這個校園安全巡檢網頁是怎麼做出來的嗎？只要四個步驟就能完成屬於自己的邊緣 AI 應用：
+1. Roboflow 標註
+框選街景中的斑馬線並匯出資料集
+➔
+2. Google Colab 訓練
+使用雲端 GPU 訓練 YOLO26n 模型
+➔
+3. 匯出 ONNX 格式
+轉換為跨平台的 best.onnx 模型檔
+➔
+4. 瀏覽器前端推論
+透過 ONNX Runtime Web 即時分析
+💡 自訂參數小撇步：如果你想調整評分嚴格度，可以直接打開本網頁原始碼最上方的 THRESHOLDS 常數設定區修改各項門檻數值！
+⚡ 三大核心技術特色
+
+
+🔒 純地端推論（照片不上傳）
+所有 AI 模型運算與影像像素分析都在你的瀏覽器本地端執行，照片不會傳送到任何外部伺服器，保護隱私又省流量。
+📐 YOLO 空間標定與 Letterbox
+採用等比例縮放補灰邊（Letterbox）前處理，維持斑馬線原始長寬比不變形，精準還原邊界框座標。
+🧮 像素分析與評分決策引擎
+直接從原始影像裁切高清區塊建立 256 階灰階直方圖，結合對比度、亮度與視角比例做出透明可解釋的風險評分。
+校園安全小隊｜道路斑馬線偵測快報・純前端 ONNX Runtime Web 教學示範系統
+
+本工具僅供道路硬體初步觀察與 AI 教育展示，實際交通改善請以專業現場勘查為準。
+
+// ==========================================
+// 評分與辨識門檻常數（集中定義於程式最上方）
+// ==========================================
+const MODEL_PATH = './best.onnx';
+const INPUT_SIZE = 640;
+const CONF_THRESHOLD = 0.4;
+const IOU_THRESHOLD = 0.45;
+const PAD_COLOR = 'rgb(114, 114, 114)';
+const ANALYSIS_MAX_SIDE = 256;
+const THRESHOLDS = {
+// 1. 標線清晰度（P90 - P10 對比度）
+contrastGood: 80,      // >= 80 -> 0 分
+contrastWarn: 50,      // 50~80 -> 1 分；< 50 -> 2 分
+// 2. 框內能見度（平均灰階亮度）
+brightnessLowDanger: 40,   // < 40 -> 2 分
+brightnessLowWarn: 70,     // 40~70 -> 1 分
+brightnessHighWarn: 200,   // 70~200 -> 0 分；200~230 -> 1 分
+brightnessHighDanger: 230, // > 230 -> 2 分
+// 3. 完整度（距圖邊比例）
+edgeMarginRatio: 0.02, // < 2% -> 1 分
+// 4. 視線盲區（底邊距離比例，限駕駛視角）
+blindSpotRatio: 0.18,  // < 0.18 -> 1 分
+// 5. 空間壓迫（高度佔比，限駕駛視角）
+compressionRatio: 0.25, // > 0.25 -> 1 分
+// 總分風險分級
+riskLowMax: 1,         // <= 1 低風險
+riskMidMax: 3          // 2~3 中風險；>= 4 高風險
+};
+// ==========================================
+// DOM 元素參照（保留所有指定 ID）
+// ==========================================
+const imageInput = document.getElementById('imageInput');
+const statusEl = document.getElementById('status');
+const outputCanvas = document.getElementById('outputCanvas');
+const reportEl = document.getElementById('report');
+const reportTargetsEl = document.getElementById('reportTargets');
+const reportLevelEl = document.getElementById('reportLevel');
+const reportDetailEl = document.getElementById('reportDetail');
+const reportAdviceEl = document.getElementById('reportAdvice');
+let ortSession = null;
+// ==========================================
+// 分頁籤切換與捲動按鈕互動
+// ==========================================
+const tabButtons = document.querySelectorAll('.tab-btn');
+const tabPanels = document.querySelectorAll('.tab-panel');
+function activateTab(tabId) {
+tabButtons.forEach(btn => {
+const isTarget = btn.dataset.tab === tabId;
+btn.classList.toggle('active', isTarget);
+btn.setAttribute('aria-selected', isTarget ? 'true' : 'false');
+});
+tabPanels.forEach(panel => {
+panel.classList.toggle('active', panel.id === tabId);
+});
+}
+tabButtons.forEach(btn => {
+btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+});
+document.getElementById('jumpToTestBtn').addEventListener('click', () => {
+activateTab('tab-test');
+document.getElementById('tab-test').scrollIntoView({ behavior: 'smooth' });
+});
+// ==========================================
+// 1. 頁面載入時初始化 ONNX 模型
+// ==========================================
+async function initModel() {
+imageInput.disabled = true;
+statusEl.textContent = '⏳ 正在載入 AI 斑馬線辨識模型（./best.onnx），請稍候...';
+try {
+ortSession = await ort.InferenceSession.create(MODEL_PATH, {
+executionProviders: ['wasm']
+});
+statusEl.textContent = '✅ 模型載入完成！請選擇一張街景照片開始檢測。';
+imageInput.disabled = false;
+} catch (err) {
+console.error('模型載入失敗:', err);
+statusEl.textContent = ❌ 模型載入失敗：${err.message || err}（請確認 ./best.onnx 與本網頁位於同一資料夾並透過網頁伺服器開啟）;
+}
+}
+window.addEventListener('DOMContentLoaded', initModel);
+// ==========================================
+// 2. 前處理：Letterbox 等比例縮放並轉為 CHW Float32Tensor
+// ==========================================
+function preprocessLetterbox(img) {
+const origW = img.naturalWidth || img.width;
+const origH = img.naturalHeight || img.height;
+const scale = Math.min(INPUT_SIZE / origW, INPUT_SIZE / origH);
+const newW = Math.round(origW * scale);
+const newH = Math.round(origH * scale);
+const padX = (INPUT_SIZE - newW) / 2;
+const padY = (INPUT_SIZE - newH) / 2;
+const canvas = document.createElement('canvas');
+canvas.width = INPUT_SIZE;
+canvas.height = INPUT_SIZE;
+const ctx = canvas.getContext('2d');
+ctx.fillStyle = PAD_COLOR;
+ctx.fillRect(0, 0, INPUT_SIZE, INPUT_SIZE);
+ctx.drawImage(img, 0, 0, origW, origH, padX, padY, newW, newH);
+const imgData = ctx.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE).data;
+const area = INPUT_SIZE * INPUT_SIZE;
+const floatData = new Float32Array(3 * area);
+for (let i = 0; i < area; i++) {
+const idx = i * 4;
+floatData[i] = imgData[idx] / 255.0;             // R
+floatData[area + i] = imgData[idx + 1] / 255.0;  // G
+floatData[2 * area + i] = imgData[idx + 2] / 255.0; // B
+}
+const tensor = new ort.Tensor('float32', floatData, [1, 3, INPUT_SIZE, INPUT_SIZE]);
+return { tensor, scale, padX, padY, origW, origH };
+}
+// ==========================================
+// 3. 後處理：解析輸出 [1, 5, 8400]、座標還原、單一類別 NMS
+// ==========================================
+function computeIoU(a, b) {
+const interX1 = Math.max(a.x1, b.x1);
+const interY1 = Math.max(a.y1, b.y1);
+const interX2 = Math.min(a.x2, b.x2);
+const interY2 = Math.min(a.y2, b.y2);
+const interW = Math.max(0, interX2 - interX1);
+const interH = Math.max(0, interY2 - interY1);
+const interArea = interW * interH;
+const areaA = (a.x2 - a.x1) * (a.y2 - a.y1);
+const areaB = (b.x2 - b.x1) * (b.y2 - b.y1);
+const unionArea = areaA + areaB - interArea;
+return unionArea <= 0 ? 0 : interArea / unionArea;
+}
+function singleClassNMS(boxes, iouThreshold) {
+const sorted = [...boxes].sort((a, b) => b.score - a.score);
+const selected = [];
+while (sorted.length > 0) {
+const current = sorted.shift();
+selected.push(current);
+for (let i = sorted.length - 1; i >= 0; i--) {
+if (computeIoU(current, sorted[i]) > iouThreshold) {
+sorted.splice(i, 1);
+}
+}
+}
+return selected;
+}
+function postprocessOutput(outputTensor, meta) {
+const dims = outputTensor.dims; // 預期 [1, channels, numBoxes]，例如 [1, 5, 8400]
+const numChannels = dims[1];
+const numBoxes = dims[2];
+const data = outputTensor.data;
+if (numChannels < 5) {
+throw new Error(模型輸出通道數異常 (${numChannels})，預期至少為 5);
+}
+const { scale, padX, padY, origW, origH } = meta;
+const candidates = [];
+for (let i = 0; i < numBoxes; i++) {
+// 僅取類別 0 (crosswalk) 的分數，索引為 4 * numBoxes + i
+const score = data[4 * numBoxes + i];
+if (score < CONF_THRESHOLD) continue;
+const cx = data[0 * numBoxes + i];
+const cy = data[1 * numBoxes + i];
+const w = data[2 * numBoxes + i];
+const h = data[3 * numBoxes + i];
+// 座標還原並限制在原圖範圍內
+let x1 = (cx - w / 2 - padX) / scale;
+let y1 = (cy - h / 2 - padY) / scale;
+let x2 = (cx + w / 2 - padX) / scale;
+let y2 = (cy + h / 2 - padY) / scale;
+x1 = Math.max(0, Math.min(origW, x1));
+y1 = Math.max(0, Math.min(origH, y1));
+x2 = Math.max(0, Math.min(origW, x2));
+y2 = Math.max(0, Math.min(origH, y2));
+if (x2 > x1 && y2 > y1) {
+candidates.push({
+x1,
+y1,
+x2,
+y2,
+w: x2 - x1,
+h: y2 - y1,
+score
+});
+}
+}
+return singleClassNMS(candidates, IOU_THRESHOLD);
+}
+// ==========================================
+// 4. 畫框：於 outputCanvas 繪製原圖、綠框與標籤
+// ==========================================
+function drawDetections(img, boxes) {
+const origW = img.naturalWidth || img.width;
+const origH = img.naturalHeight || img.height;
+outputCanvas.width = origW;
+outputCanvas.height = origH;
+const ctx = outputCanvas.getContext('2d');
+ctx.drawImage(img, 0, 0, origW, origH);
+const baseScale = Math.max(origW, origH) / 640;
+const lineWidth = Math.max(2, Math.round(3 * baseScale));
+const fontSize = Math.max(14, Math.round(16 * baseScale));
+ctx.font = bold ${fontSize}px "Zen Maru Gothic", sans-serif;
+ctx.textBaseline = 'top';
+boxes.forEach(box => {
+const label = crosswalk ${(box.score * 100).toFixed(1)}%;
+// 綠色框 #00FF00
+ctx.strokeStyle = '#00FF00';
+ctx.lineWidth = lineWidth;
+ctx.strokeRect(box.x1, box.y1, box.w, box.h);
+// 標籤底色
+const textMetrics = ctx.measureText(label);
+const padH = Math.round(fontSize * 0.35);
+const padV = Math.round(fontSize * 0.25);
+const textW = textMetrics.width + padH * 2;
+const textH = fontSize + padV * 2;
+const labelX = Math.max(0, Math.min(origW - textW, box.x1));
+const labelY = box.y1 - textH >= 0 ? box.y1 - textH : box.y1;
+ctx.fillStyle = '#00FF00';
+ctx.fillRect(labelX, labelY, textW, textH);
+ctx.fillStyle = '#000000';
+ctx.fillText(label, labelX + padH, labelY + padV);
+});
+}
+// ==========================================
+// 5. 評估報告：從「原圖」裁切最高信心框並計算五項指標
+// ==========================================
+function analyzeCrosswalkFromOriginal(img, box, origW, origH) {
+// 計算縮小比例（最長邊不超過 256 像素）
+const cropScale = Math.min(1, ANALYSIS_MAX_SIDE / Math.max(box.w, box.h));
+const targetW = Math.max(1, Math.round(box.w * cropScale));
+const targetH = Math.max(1, Math.round(box.h * cropScale));
+// 從「原圖」裁出該框區域（不可從畫了框的 outputCanvas 取）
+const tempCanvas = document.createElement('canvas');
+tempCanvas.width = targetW;
+tempCanvas.height = targetH;
+const tempCtx = tempCanvas.getContext('2d');
+tempCtx.drawImage(
+img,
+box.x1, box.y1, box.w, box.h,
+0, 0, targetW, targetH
+);
+const pixels = tempCtx.getImageData(0, 0, targetW, targetH).data;
+const totalPixels = targetW * targetH;
+const hist = new Uint32Array(256);
+let graySum = 0;
+for (let i = 0; i < totalPixels; i++) {
+const idx = i * 4;
+const r = pixels[idx];
+const g = pixels[idx + 1];
+const b = pixels[idx + 2];
+// 灰階公式：0.299R + 0.587G + 0.114B
+const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+graySum += gray;
+const bin = Math.max(0, Math.min(255, Math.round(gray)));
+hist[bin]++;
+}
+// 用 256 格直方圖計算第 10 與第 90 百分位
+const p10Target = totalPixels * 0.10;
+const p90Target = totalPixels * 0.90;
+let cumulative = 0;
+let p10 = 0;
+let p90 = 255;
+let foundP10 = false;
+for (let v = 0; v < 256; v++) {
+cumulative += hist[v];
+if (!foundP10 && cumulative >= p10Target) {
+p10 = v;
+foundP10 = true;
+}
+if (cumulative >= p90Target) {
+p90 = v;
+break;
+}
+}
+// 指標 1：標線清晰度（0~2 分）
+const contrast = p90 - p10;
+let contrastScore = 0;
+if (contrast < THRESHOLDS.contrastWarn) {
+contrastScore = 2;
+} else if (contrast < THRESHOLDS.contrastGood) {
+contrastScore = 1;
+}
+// 指標 2：框內能見度（0~2 分）
+const meanGray = graySum / totalPixels;
+let visibilityScore = 0;
+if (meanGray < THRESHOLDS.brightnessLowDanger || meanGray > THRESHOLDS.brightnessHighDanger) {
+visibilityScore = 2;
+} else if (meanGray < THRESHOLDS.brightnessLowWarn || meanGray > THRESHOLDS.brightnessHighWarn) {
+visibilityScore = 1;
+}
+// 指標 3：完整度（0~1 分）
+const touchedEdges = [];
+if (box.x1 < origW * THRESHOLDS.edgeMarginRatio) touchedEdges.push('左側');
+if ((origW - box.x2) < origW * THRESHOLDS.edgeMarginRatio) touchedEdges.push('右側');
+if (box.y1 < origH * THRESHOLDS.edgeMarginRatio) touchedEdges.push('上側');
+if ((origH - box.y2) < origH * THRESHOLDS.edgeMarginRatio) touchedEdges.push('下側');
+const completenessScore = touchedEdges.length > 0 ? 1 : 0;
+// 指標 4：視線盲區（0~1 分，限駕駛視角）
+const bottomDistRatio = (origH - (box.y1 + box.h)) / origH;
+const blindSpotScore = bottomDistRatio < THRESHOLDS.blindSpotRatio ? 1 : 0;
+// 指標 5：空間壓迫（0~1 分，限駕駛視角）
+const heightRatio = box.h / origH;
+const compressionScore = heightRatio > THRESHOLDS.compressionRatio ? 1 : 0;
+const totalScore = contrastScore + visibilityScore + completenessScore + blindSpotScore + compressionScore;
+return {
+contrast,
+contrastScore,
+meanGray,
+visibilityScore,
+touchedEdges,
+completenessScore,
+bottomDistRatio,
+blindSpotScore,
+heightRatio,
+compressionScore,
+totalScore
+};
+}
+function renderReport(img, boxes, origW, origH) {
+if (boxes.length === 0) {
+// 未偵測到斑馬線 -> 無法評估（灰 #616161）
+reportTargetsEl.innerHTML = '偵測到 0 條斑馬線（無可分析目標）';
+reportLevelEl.innerHTML = <span class="badge" style="background-color:#616161;">無法評估</span> <strong>總分 — / 7</strong>;
+reportDetailEl.innerHTML = `
+未偵測到斑馬線，無法進行五項指標量測
+; reportAdviceEl.innerHTML = 
+• 畫面中未偵測到斑馬線：建議確認現場標線是否嚴重磨損、遭車輛或雜物遮擋，或請調整拍攝角度，換一張更清晰且完整涵蓋路口的街景照片重新檢測。
+`;
+reportEl.style.display = 'block';
+return;
+}
+// 取信心最高的一條（NMS 後已依分數降序排列）
+const topBox = boxes[0];
+const topConfPct = (topBox.score * 100).toFixed(1);
+const metrics = analyzeCrosswalkFromOriginal(img, topBox, origW, origH);
+// 1. 辨識目標欄位
+reportTargetsEl.innerHTML = 共偵測到 <strong>${boxes.length}</strong> 條斑馬線（註：以最高信心者進行分析），最高信心度 <strong>${topConfPct}%</strong>;
+// 2. 風險等級欄位
+let levelText = '低風險';
+let levelColor = '#2e7d32';
+if (metrics.totalScore > THRESHOLDS.riskMidMax) {
+levelText = '高風險';
+levelColor = '#c62828';
+} else if (metrics.totalScore > THRESHOLDS.riskLowMax) {
+levelText = '中風險';
+levelColor = '#ef6c00';
+}
+reportLevelEl.innerHTML = <span class="badge" style="background-color:${levelColor};">${levelText}</span> <strong>總分 ${metrics.totalScore} / 7</strong>;
+// 3. 指標明細表格
+const edgeText = metrics.touchedEdges.length > 0
+? 貼近${metrics.touchedEdges.join('、')}
+: '完整未貼邊';
+reportDetailEl.innerHTML = `
+標線清晰度
+對比 ${Math.round(metrics.contrast)}${metrics.contrastScore} / 2框內能見度
+平均灰階 ${metrics.meanGray.toFixed(1)}${metrics.visibilityScore} / 2完整度
+${edgeText}${metrics.completenessScore} / 1視線盲區（限駕駛視角）
+底邊距離比例 ${(metrics.bottomDistRatio * 100).toFixed(1)}%${metrics.blindSpotScore} / 1空間壓迫（限駕駛視角）
+高度佔比 ${(metrics.heightRatio * 100).toFixed(1)}%${metrics.compressionScore} / 1`;
+// 4. 系統建議（只針對有得分的項目各列一條具體建議）
+const advices = [];
+if (metrics.contrastScore > 0) {
+advices.push(<strong>標線清晰度扣分（${metrics.contrastScore}/2 分）：</strong>斑馬線白漆與路面灰階對比偏低（${Math.round(metrics.contrast)}），標線可能有褪色或磨損情形，建議通報道路養護單位評估重新補漆，通行時請放慢速度辨識。);
+}
+if (metrics.visibilityScore > 0) {
+const reason = metrics.meanGray < THRESHOLDS.brightnessLowWarn ? '光線過暗或陰影遮蔽' : '強光反光或畫面過曝';
+advices.push(<strong>框內能見度扣分（${metrics.visibilityScore}/2 分）：</strong>框內平均灰階為 ${metrics.meanGray.toFixed(1)}（${reason}），夜間或逆光時駕駛人較難看清標線，建議加強路口照明或避開強烈逆光角度重拍確認。);
+}
+if (metrics.completenessScore > 0) {
+advices.push(<strong>完整度扣分（${metrics.completenessScore}/1 分）：</strong>斑馬線邊界貼近畫面「${metrics.touchedEdges.join('、')}」，標線可能被裁切或部分遮擋，建議退後或調整鏡頭將整條斑馬線完整納入畫面。);
+}
+if (metrics.blindSpotScore > 0) {
+advices.push(<strong>視線盲區扣分（${metrics.blindSpotScore}/1 分）：</strong>斑馬線底邊距離畫面底部僅 ${(metrics.bottomDistRatio * 100).toFixed(1)}%（小於 18%），已進入車頭前方視線盲區，駕駛人接近路口時務必減速停讓、留意車前死角。);
+}
+if (metrics.compressionScore > 0) {
+advices.push(<strong>空間壓迫扣分（${metrics.compressionScore}/1 分）：</strong>斑馬線高度佔畫面比例達 ${(metrics.heightRatio * 100).toFixed(1)}%（大於 25%），代表車輛距離路口極近或鏡頭俯角過大，請立即減速慢行並保持安全車距。);
+}
+if (advices.length === 0) {
+reportAdviceEl.innerHTML = <p style="margin:0;">🎉 <strong>各項指標皆為 0 分！</strong>目前斑馬線標線清晰、光線與拍攝視角狀態良好，但通過路口時仍請保持警覺、左右擺頭留意往來車況喔！</p>;
+} else {
+reportAdviceEl.innerHTML = <ul>${advices.map(item => ${item}).join('')}</ul>;
+}
+reportEl.style.display = 'block';
+}
+// ==========================================
+// 檔案上傳與推論主流程
+// ==========================================
+imageInput.addEventListener('change', async (event) => {
+const file = event.target.files && event.target.files[0];
+if (!file || !ortSession) return;
+// 開始新的辨識時先隱藏報告
+reportEl.style.display = 'none';
+statusEl.textContent = '🔍 校園安全小隊正在進行斑馬線 AI 偵測與像素分析...';
+const objectUrl = URL.createObjectURL(file);
+try {
+const img = await new Promise((resolve, reject) => {
+const image = new Image();
+image.onload = () => resolve(image);
+image.onerror = () => reject(new Error('無法讀取所選圖片檔案'));
+image.src = objectUrl;
+});
+// 前處理（Letterbox）
+const meta = preprocessLetterbox(img);
+// 執行 ONNX 模型推論
+const results = await ortSession.run({ images: meta.tensor });
+const firstOutputKey = Object.keys(results)[0];
+const outputTensor = results[firstOutputKey];
+// 後處理（篩選類別 0、座標還原、單類別 NMS）
+const boxes = postprocessOutput(outputTensor, meta);
+// 繪製結果框線
+drawDetections(img, boxes);
+// 更新狀態文字
+statusEl.textContent = ✅ 辨識完成！共偵測到 ${boxes.length} 條斑馬線。;
+// 產生並顯示評估報告（從原圖裁切分析）
+renderReport(img, boxes, meta.origW, meta.origH);
+} catch (err) {
+console.error('推論過程發生錯誤:', err);
+statusEl.textContent = ❌ 辨識失敗：${err.message || err};
+reportEl.style.display = 'none';
+} finally {
+// 推論完成後釋放 Object URL
+URL.revokeObjectURL(objectUrl);
+}
+});
