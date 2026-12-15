@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>校園安全小隊｜道路斑馬線偵測快報</title>
+  <!-- Google Fonts: 手寫感與復古報紙襯線字體 + 備用系統字體 -->
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <!-- ONNX Runtime Web -->
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+  <style>
+    :root {
+      --bg-paper: #f6f1e3;
+      --bg-card: #fcf9f0;
+      --forest-green: #1e4620;
+      --forest-light: #2e6b31;
+      --ink-dark: #23221e;
+      --ink-muted: #57534a;
+      --border-ink: #2c2a24;
+      --accent-stamp: #8c2d19;
+
+      /* 固定風險標籤色 */
+      --risk-low: #2e7d32;
+      --risk-mid: #ef6c00;
+      --risk-high: #c62828;
+      --risk-none: #616161;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-paper);
+      background-image: radial-gradient(rgba(30, 70, 32, 0.06) 1px, transparent 0);
+      background-size: 20px 20px;
+      color: var(--ink-dark);
+      font-family: 'Zen Maru Gothic', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+      line-height: 1.65;
+    }
+
+    /* 報紙外框容器 */
+    .newspaper-wrap {
+      max-width: 1020px;
+      margin: 18px auto;
+      background-color: var(--bg-card);
+      border: 3px double var(--border-ink);
+      box-shadow: 6px 6px 0px rgba(30, 70, 32, 0.25);
+      padding: 20px 24px 32px;
+    }
+
+    /* 報頭設計 */
+    .masthead {
+      border-bottom: 4px double var(--border-ink);
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+      text-align: center;
+      position: relative;
+    }
+
+    .masthead-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--forest-green);
+      font-weight: 700;
+      border-top: 1.5px solid var(--border-ink);
+      border-bottom: 1.5px solid var(--border-ink);
+      padding: 4px 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .masthead-main {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .masthead h1 {
+      font-family: 'Noto Serif TC', 'PMingLiU', serif;
+      font-weight: 900;
+      font-size: clamp(1.8rem, 4.5vw, 2.8rem);
+      color: var(--forest-green);
+      margin: 0;
+      letter-spacing: 2px;
+      text-shadow: 1px 1px 0px rgba(0,0,0,0.1);
+    }
+
+    .masthead-sub {
+      font-size: 1.05rem;
+      color: var(--ink-dark);
+      margin: 8px auto 14px;
+      max-width: 680px;
+    }
+
+    .cta-btn {
+      display: inline-block;
+      background-color: var(--forest-green);
+      color: #fcf9f0;
+      border: 2px solid var(--border-ink);
+      padding: 9px 22px;
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 4px;
+      box-shadow: 3px 3px 0px var(--border-ink);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    .cta-btn:hover {
+      background-color: var(--forest-light);
+      transform: translate(-1px, -1px);
+    }
+
+    .cta-btn:active {
+      transform: translate(1px, 1px);
+      box-shadow: 1px 1px 0px var(--border-ink);
+    }
+
+    /* 分頁籤導覽列 */
+    .tab-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      border-bottom: 2.5px solid var(--border-ink);
+      padding-bottom: 10px;
+      margin-bottom: 22px;
+    }
+
+    .tab-btn {
+      background-color: var(--bg-paper);
+      color: var(--ink-dark);
+      border: 1.5px solid var(--border-ink);
+      padding: 8px 14px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 6px 6px 0 0;
+      transition: all 0.18s ease;
+    }
+
+    .tab-btn:hover {
+      background-color: #e6dec8;
+    }
+
+    .tab-btn.active {
+      background-color: var(--forest-green);
+      color: #ffffff;
+      border-color: var(--forest-green);
+      transform: translateY(-2px);
+    }
+
+    /* 分頁內容區塊 */
+    .tab-panel {
+      display: none;
+      animation: fadeIn 0.25s ease-out;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 報紙欄位排版 */
+    .section-headline {
+      font-family: 'Noto Serif TC', serif;
+      font-size: 1.45rem;
+      color: var(--forest-green);
+      border-bottom: 2px solid var(--border-ink);
+      padding-bottom: 6px;
+      margin: 0 0 16px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .news-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .news-box {
+      border: 1.5px solid var(--border-ink);
+      background: var(--bg-paper);
+      padding: 14px 16px;
+      border-radius: 4px;
+      transition: transform 0.18s ease;
+    }
+
+    .news-box:hover {
+      transform: translateY(-2px);
+    }
+
+    .news-box h3 {
+      margin: 0 0 8px 0;
+      font-size: 1.1rem;
+      color: var(--forest-green);
+      border-bottom: 1px dashed var(--border-ink);
+      padding-bottom: 4px;
+    }
+
+    .news-box p {
+      margin: 0;
+      font-size: 0.94rem;
+    }
+
+    /* 圖例卡片 */
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      background: #efe9d6;
+      border: 1.5px dashed var(--forest-green);
+      padding: 10px 14px;
+      border-radius: 4px;
+      margin-bottom: 16px;
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .legend-swatch {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      background-color: #00FF00;
+      border: 1.5px solid #000;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    /* 表格樣式 */
+    .table-scroll {
+      overflow-x: auto;
+      margin-bottom: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.93rem;
+      background-color: #fffdf7;
+    }
+
+    th, td {
+      border: 1.5px solid var(--border-ink);
+      padding: 9px 12px;
+      text-align: left;
+    }
+
+    th {
+      background-color: var(--forest-green);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    tr:nth-child(even) td {
+      background-color: #f5efe0;
+    }
+
+    /* 實作測試區 */
+    .test-header-flex {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .tip-banner {
+      background-color: #e6efe6;
+      border-left: 5px solid var(--forest-green);
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 0.95rem;
+    }
+
+    .upload-zone {
+      border: 2px dashed var(--forest-green);
+      background-color: var(--bg-paper);
+      padding: 18px;
+      text-align: center;
+      border-radius: 6px;
+      margin-bottom: 14px;
+    }
+
+    #imageInput {
+      font-family: inherit;
+      font-size: 1rem;
+      padding: 6px;
+      cursor: pointer;
+    }
+
+    #imageInput:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    #status {
+      font-weight: 700;
+      color: var(--forest-green);
+      background-color: #efe9d6;
+      border: 1px solid var(--border-ink);
+      padding: 8px 14px;
+      border-radius: 4px;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .canvas-container {
+      text-align: center;
+      margin-bottom: 20px;
+      background: #e9e2ce;
+      border: 1.5px solid var(--border-ink);
+      padding: 10px;
+      border-radius: 4px;
+      min-height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #outputCanvas {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    /* 評估報告外框 */
+    #report {
+      display: none;
+      border: 2.5px solid var(--border-ink);
+      background-color: #fffdf7;
+      padding: 20px;
+      border-radius: 4px;
+      box-shadow: 4px 4px 0px rgba(30, 70, 32, 0.2);
+      animation: fadeIn 0.3s ease-out;
+    }
+
+    .report-title {
+      font-family: 'Noto Serif TC', serif;
+      font-size: 1.35rem;
+      color: var(--forest-green);
+      text-align: center;
+      border-bottom: 2px double var(--border-ink);
+      padding-bottom: 8px;
+      margin: 0 0 16px 0;
+    }
+
+    .report-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .report-card {
+      border: 1.5px solid var(--border-ink);
+      background-color: var(--bg-paper);
+      padding: 12px;
+      border-radius: 4px;
+    }
+
+    .report-card-label {
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 4px;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-right: 8px;
+      letter-spacing: 0.5px;
+    }
+
+    .advice-box {
+      background-color: #f4efe1;
+      border: 1.5px solid var(--border-ink);
+      padding: 12px 16px;
+      border-radius: 4px;
+      margin-top: 12px;
+    }
+
+    .advice-box h4 {
+      margin: 0 0 8px 0;
+      color: var(--forest-green);
+    }
+
+    .advice-box ul {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    .report-footnote {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border-ink);
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+    }
+
+    /* 教學步驟流程圖 */
+    .pipeline-steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin: 14px 0;
+    }
+
+    .step-item {
